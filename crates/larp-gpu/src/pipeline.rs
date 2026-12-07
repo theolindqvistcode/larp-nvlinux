@@ -92,6 +92,22 @@ pub(crate) fn kept() -> [u64; 4] {
     ]
 }
 
+/// `LARP_CONTAINER_DUMP=<dir>`: every program container seen, as
+/// `<dir>/<stage>/<hash>.bin`, for translating them again offline (the
+/// larp-shader `translate` example).
+fn dump_container(stage: &str, hash: &str, bytes: &[u8]) {
+    static DIR: OnceLock<Option<std::path::PathBuf>> = OnceLock::new();
+    let Some(dir) = DIR.get_or_init(|| std::env::var_os("LARP_CONTAINER_DUMP").map(Into::into)) else {
+        return;
+    };
+    let dir = dir.join(stage);
+    let path = dir.join(format!("{hash}.bin"));
+    if !path.exists() {
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(&path, bytes);
+    }
+}
+
 /// The shared container for `bytes`.
 fn shader(stage: &'static str, bytes: &[u8]) -> Arc<Shader> {
     shader_hashed(stage, bytes, blake3::hash(bytes))
@@ -106,6 +122,7 @@ fn shader_hashed(stage: &'static str, bytes: &[u8], full: blake3::Hash) -> Arc<S
         .or_insert_with(|| {
             KEPT[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             KEPT[1].fetch_add(bytes.len() as u64, std::sync::atomic::Ordering::Relaxed);
+            dump_container(stage, &full.to_hex()[..16], bytes);
             Arc::new(Shader {
                 stage,
                 hash: full.to_hex()[..16].to_owned(),
@@ -1008,6 +1025,45 @@ pub fn render_phases_hooked() {
 /// Before the host device is made (`blobs::prepare_host`).
 pub(crate) fn prepare_host() {
     blobs::prepare_host();
+    exit_after();
+}
+
+/// `LARP_EXIT_AFTER=<seconds>`: the run ends itself that long after the
+/// host is prepared, with the blobs written ([`save_pipeline_cache`]) and
+/// through `std::process::exit`, so the host driver's own exit runs. A run
+/// ended by SIGKILL instead (the bench scripts' timers) can leave NVIDIA's
+/// shader disk cache unreadable to the next run: it then compiled every
+/// pipeline again (89% of its time in libnvidia-gpucomp) from a cache
+/// folder that had served a warm run.
+///
+/// `LARP_EXIT_FILE=<path>`: the same once that file exists (checked each
+/// second), for scripts that end a run when they see it is done; the file
+/// is removed first.
+fn exit_after() {
+    let seconds = std::env::var("LARP_EXIT_AFTER").ok().and_then(|v| v.trim().parse::<u64>().ok());
+    let file = std::env::var_os("LARP_EXIT_FILE").map(std::path::PathBuf::from);
+    if seconds.is_none() && file.is_none() {
+        return;
+    }
+    if let Some(f) = &file {
+        let _ = std::fs::remove_file(f);
+    }
+    let _ = std::thread::Builder::new().name("larp-exit-after".into()).spawn(move || {
+        let began = std::time::Instant::now();
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            let timed = seconds.is_some_and(|s| began.elapsed().as_secs() >= s);
+            let asked = file.as_ref().is_some_and(|f| f.exists());
+            if timed || asked {
+                tracing::info!(timed, asked, "LARP_EXIT_AFTER / LARP_EXIT_FILE: ending the run");
+                if let Some(f) = &file {
+                    let _ = std::fs::remove_file(f);
+                }
+                save_pipeline_cache();
+                std::process::exit(0);
+            }
+        }
+    });
 }
 
 /// At the end of a run: the pipelines' blobs still queued are written

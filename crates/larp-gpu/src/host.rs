@@ -1785,6 +1785,42 @@ fn card_memory_line([own, shared]: [[u64; 4]; 2]) -> String {
     )
 }
 
+/// The line of what the buffers made whole in place of reserved ones hold (`crate::sparse`):
+/// the positions' pool, the title's structure memory and streamed geometry's large buffers.
+fn whole_use_line() {
+    let mb = |b: u64| b >> 20;
+    let rt = crate::rt::whole_use();
+    let pieces = crate::pieces::whole_use();
+    if rt.is_none() && pieces.is_none() {
+        return;
+    }
+    let rt = rt.map_or_else(
+        || "no host ray tracing".to_owned(),
+        |[size, used, most, top, blocks]| {
+            format!(
+                "positions' pool {} MB, {} MB in use, most {} MB, highest end {} MB; structure memory {} MB",
+                mb(size),
+                mb(used),
+                mb(most),
+                mb(top),
+                mb(blocks)
+            )
+        },
+    );
+    let pieces = pieces.map_or_else(
+        || "no pieces".to_owned(),
+        |[large, bytes, in_large, own, made, ended]| {
+            format!(
+                "{large} large buffers {} MB holding {} MB of pieces ({made} made, {ended} gone empty), own buffers {} MB",
+                mb(bytes),
+                mb(in_large),
+                mb(own)
+            )
+        },
+    );
+    tracing::info!("  whole buffers: {rt}; streamed geometry: {pieces}");
+}
+
 /// The frame line's words for the card's busy share ([`card_clock_line`]).
 fn busy_text(busy: Option<f64>) -> String {
     match busy {
@@ -2421,11 +2457,15 @@ fn create() -> windows::core::Result<Host> {
         let adapter = CreateDXGIFactory2::<IDXGIFactory4>(DXGI_CREATE_FACTORY_FLAGS(0))
             .and_then(|factory| factory.EnumAdapterByLuid::<IDXGIAdapter3>(device.GetAdapterLuid()))
             .ok();
-        let is_amd = adapter
-            .as_ref()
-            .and_then(|a| a.GetDesc1().ok())
-            .is_some_and(|d| d.VendorId == 0x1002);
+        let vendor = adapter.as_ref().and_then(|a| a.GetDesc1().ok()).map(|d| d.VendorId);
+        let is_amd = vendor == Some(0x1002);
         larp_shader::emit::set_host_amd(is_amd);
+        larp_shader::emit::set_host_nvidia(vendor == Some(0x10DE));
+        tracing::info!(
+            forms = larp_shader::emit::host_float_forms(),
+            "shader translation: host float forms (bit 0 LARP_HOST_F16, 1 LARP_HOST_MINMAX, 2 LARP_PLAIN_LEGACY_MUL; on by \
+             default on NVIDIA under Wine only)"
+        );
         if is_amd {
             tracing::info!(
                 bvh_fences = larp_shader::emit::bvh_fences_enabled(),
@@ -14293,6 +14333,7 @@ impl Meter {
             if let Some(groups) = host_if_initialized().and_then(|h| h.video_memory_groups()) {
                 tracing::info!("{}", card_memory_line(groups));
             }
+            whole_use_line();
             crate::reflex::line();
             crate::cardzones::report();
             crate::shadow::memory_line();

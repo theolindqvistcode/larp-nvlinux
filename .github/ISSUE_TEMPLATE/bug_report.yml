@@ -6,8 +6,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting! **Issues without hardware details and `play.log` / `zip-logs` cannot be diagnosed and may be closed as incomplete.**
-        Please search existing issues first and check the latest release notes before filing.
+        Thanks for testing this preview! It has only been tested on one machine so far, so your hardware details matter most.
+        Read [docs/fork-preview.md](../blob/HEAD/docs/fork-preview.md) first: it lists what this fork changes and how to turn each change off.
+        **Issues without hardware details and `zip-logs` cannot be diagnosed.**
 
   - type: dropdown
     id: channel
@@ -15,9 +16,10 @@ body:
       label: Platform & Release Channel
       description: Which build are you running?
       options:
-        - Windows (NVIDIA) [Stable]
-        - Windows (AMD Radeon) [Test]
-        - Linux / SteamOS / Proton
+        - Linux / Proton, NVIDIA
+        - Linux / Proton, AMD
+        - Steam Deck / Legion Go / other handheld
+        - Windows
         - Built from source
     validations:
       required: true
@@ -48,8 +50,10 @@ body:
       label: Hardware, Driver & OS
       description: Exact GPU model, exact driver version (or Mesa/Proton version on Linux), CPU, RAM, and OS build.
       placeholder: |
-        - GPU: e.g. RTX 3070 Ti 8 GB / RX 7900 XT 20 GB
-        - Driver / Mesa / Proton: e.g. NVIDIA 581.xx / Adrenalin 26.11.2 / Mesa 26.3 + Proton Experimental
+        - GPU and VRAM: e.g. RTX 3070 Ti 8 GB / RX 7900 XT 20 GB
+        - Driver: e.g. NVIDIA 620.85.02 (open or proprietary kernel module) / Mesa 26.3
+        - Proton: e.g. Proton Experimental / GE-Proton
+        - Kernel: e.g. 7.3.8
         - CPU & RAM: e.g. Ryzen 5 5600X, 32 GB DDR4
         - OS: e.g. Windows 11 24H2 / Arch Linux / SteamOS
     validations:
@@ -72,6 +76,25 @@ body:
     validations:
       required: true
 
+  - type: dropdown
+    id: workaround
+    attributes:
+      label: Does turning off this fork's changes help?
+      description: See "If something looks wrong" in docs/fork-preview.md (for example `LARP_PLAIN_LEGACY_MUL=0`, or `--stream-budget 2000`).
+      options:
+        - Didn't try
+        - Yes (say which setting below)
+        - No, still happens
+    validations:
+      required: true
+
+  - type: textarea
+    id: nvrm
+    attributes:
+      label: Kernel NVRM lines (NVIDIA, if the game died or the PC froze)
+      description: Output of `journalctl -k -b -1 | grep NVRM` after a freeze (previous boot), or `journalctl -k -b 0 | grep NVRM` if the PC kept running. Leave empty if none.
+      render: text
+
   - type: textarea
     id: logs
     attributes:
@@ -88,7 +111,7 @@ body:
     attributes:
       label: Pre-Submission Checklist
       options:
-        - label: I tested on the latest release for my channel (NVIDIA Stable / AMD Test / Linux-Proton).
+        - label: I tested on this fork's latest preview.
           required: true
         - label: I searched open issues and confirmed this is not a duplicate.
           required: true

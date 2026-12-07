@@ -83,6 +83,8 @@ fn build() -> &'static [u8; 32] {
             u8::from(larp_shader::emit::coherent_views_enabled()),
             u8::from(larp_shader::emit::loop_exit()),
             u8::from(larp_shader::emit::join_edges()),
+            // the host float forms, whose defaults follow the host's vendor
+            larp_shader::emit::host_float_forms(),
         ]);
         // And whether functions return from one block (under Wine).
         hash.update(&[u8::from(larp_shader::emit::single_return())]);
@@ -214,7 +216,7 @@ fn cached(
                 (&HITS, "from the cache")
             };
             counter.fetch_add(1, Ordering::Relaxed);
-            tracing::trace!(path = %path.display(), "shader cache: {what}");
+            tracing::trace!(path = %path.display(), program = %&blake3::hash(container).to_hex()[..16], "shader cache: {what}");
             return Ok(shader);
         }
         tracing::debug!(path = %path.display(), "shader cache: entry unreadable, translated again");

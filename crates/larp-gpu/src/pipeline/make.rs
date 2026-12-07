@@ -2532,6 +2532,17 @@ fn amd_glass_left_out(shaders: &[Arc<Shader>]) -> bool {
 
 fn left_out(shaders: &[Arc<Shader>]) -> Option<&'static str> {
     if !leave_out().is_empty() && shaders.iter().any(|s| leave_out().contains(&s.hash)) {
+        // `LARP_LEAVE_OUT_DUMP=<dir>`: the left-out programs' containers, as
+        // `<hash>.bin`, for translating them again offline.
+        if let Some(dir) = std::env::var_os("LARP_LEAVE_OUT_DUMP") {
+            for s in shaders.iter().filter(|s| leave_out().contains(&s.hash)) {
+                let path = std::path::Path::new(&dir).join(format!("{}.bin", s.hash));
+                if !path.exists() {
+                    let _ = std::fs::create_dir_all(&dir);
+                    let _ = std::fs::write(&path, &s.container[..]);
+                }
+            }
+        }
         return Some("named in LARP_LEAVE_OUT");
     }
     if amd_glass_left_out(shaders) {

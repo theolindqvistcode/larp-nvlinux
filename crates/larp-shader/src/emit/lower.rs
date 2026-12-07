@@ -740,6 +740,48 @@ struct Lower<'a> {
     ray_queries: HashMap<u32, rayquery::OpenQuery>,
 }
 
+/// Switch `name` as the environment asks for it, read once into `asked`: `0` off, any other
+/// value on; unset, on for an NVIDIA host under Wine only ([`set_host_nvidia`],
+/// `super::on_wine`), where the forms below were checked (an RTX 3080, driver 620.x, through
+/// vkd3d-proton's dxil-spirv; NVIDIA's own DXIL compiler on Windows was not). The host is asked
+/// at each call (it is told when the device is made).
+fn nvidia_default(name: &str, asked: &std::sync::OnceLock<Option<bool>>) -> bool {
+    asked
+        .get_or_init(|| std::env::var_os(name).map(|v| v != "0"))
+        .unwrap_or_else(|| host_is_nvidia() && super::on_wine())
+}
+
+/// `LARP_PLAIN_LEGACY_MUL` (on by default on NVIDIA under Wine; `=0` off, `=1` on): legacy multiplies as
+/// plain ones ([`Lower::legacy_mul`]). Not exact (zero times infinity or NaN is NaN, not zero):
+/// the default there for its GPU time (about 17% less in the opening cutscene, RTX 3080, with
+/// the two below), with no difference seen in that cutscene's pictures; `=0` where a scene
+/// shows NaN or black pixels.
+fn plain_legacy_mul() -> bool {
+    static ASKED: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    nvidia_default("LARP_PLAIN_LEGACY_MUL", &ASKED)
+}
+
+/// `LARP_HOST_MINMAX` (on by default on NVIDIA under Wine; `=0` off, `=1` on): f32 maximum and minimum
+/// without the fix for two zeros ([`Lower::max_min`]).
+fn host_minmax() -> bool {
+    static ASKED: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    nvidia_default("LARP_HOST_MINMAX", &ASKED)
+}
+
+/// `LARP_HOST_F16` (on by default on NVIDIA under Wine; `=0` off, `=1` on): f16 results rounded to
+/// nearest by the host's conversion ([`Lower::f16_bits`]).
+fn host_f16() -> bool {
+    static ASKED: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    nvidia_default("LARP_HOST_F16", &ASKED)
+}
+
+/// The three host float forms as they come out on this host (bit 0 [`host_f16`], bit 1
+/// [`host_minmax`], bit 2 [`plain_legacy_mul`]): their defaults follow the host's vendor, which
+/// the switches' names in `SWITCHES` do not show, so the caches' identities take this too.
+pub fn host_float_forms() -> u8 {
+    u8::from(host_f16()) | u8::from(host_minmax()) << 1 | u8::from(plain_legacy_mul()) << 2
+}
+
 /// The round mode of 16-bit float results (MODE bits 3:2: 0 nearest even, 3 toward zero)
 /// after `inst`, from `mode` before it (`None`: not known). The title writes that field
 /// alone, with a constant (`s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 2)`, 0 or 3).
@@ -2275,6 +2317,19 @@ fn lane_constant_masks(st: &Structured) -> bool {
 /// [`set_host_max_wave`].
 static HOST_MAX_WAVE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 static HOST_IS_AMD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static HOST_IS_NVIDIA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Tells the translator whether the host GPU is NVIDIA (`VendorId == 0x10DE`): the host float
+/// forms (`LARP_HOST_F16`, `LARP_HOST_MINMAX`, `LARP_PLAIN_LEGACY_MUL`) are on by default there
+/// only.
+pub fn set_host_nvidia(on: bool) {
+    HOST_IS_NVIDIA.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether [`set_host_nvidia`] said the host GPU is NVIDIA.
+pub(super) fn host_is_nvidia() -> bool {
+    HOST_IS_NVIDIA.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 /// Tells the translator whether the host GPU is AMD (`VendorId == 0x1002`),
 /// enabling AMD-only workarounds (such as BVH builder atomic UAV fences)
@@ -5200,6 +5255,13 @@ impl<'a> Lower<'a> {
     fn max_min(&mut self, max: bool, a: V, b: V) -> V {
         let c = self.cur;
         let r = self.binary(if max { 35 } else { 36 }, a, b);
+        // `LARP_HOST_MINMAX` (the default): the host's own maximum and minimum for two zeros too. On an
+        // RTX 3080 (driver 620.x) the NMax and NMin dxil-spirv makes of these give what the
+        // lines below give for every pair of ±0, ±denormal, ±1, ±infinity and NaN, with a
+        // zero operand known or not.
+        if host_minmax() {
+            return r;
+        }
         let (ia, ib) = (self.as_int(a), self.as_int(b));
         let either = self.s.m.bin(c, Bin::Or, ia, ib);
         let magnitude = self.s.m.i32(0x7FFF_FFFF);
@@ -5245,6 +5307,28 @@ impl<'a> Lower<'a> {
     /// zero; a NaN keeps the top of its payload, quieted (as RDNA2 converts).
     fn f16_bits(&mut self, f: V, rtz: bool) -> V {
         let c = self.cur;
+        // `LARP_HOST_F16` (the default): to nearest, the host's own conversion (`legacyF32ToF16`) for
+        // the thirty or so instructions below, and a NaN as below (NVIDIA's gives every NaN
+        // 0x7FFF). On an RTX 3080 (driver 620.x) that matches these bits for every other f32
+        // (all 2^32 checked): it rounds to nearest even and keeps f16 denormals.
+        if !rtz && host_f16() {
+            let h = self.s.op(c, "legacyF32ToF16", Attr::ReadNone, self.s.t.i32, 130, &[f]);
+            let x = self.as_int(f);
+            let (k16, k13) = (self.s.m.i32(16), self.s.m.i32(13));
+            let t = self.s.m.bin(c, Bin::LShr, x, k16);
+            let m = self.s.m.i32(0x8000);
+            let sign = self.s.m.bin(c, Bin::And, t, m);
+            let m = self.s.m.i32(0x7FFF_FFFF);
+            let a = self.s.m.bin(c, Bin::And, x, m);
+            let infinity = self.s.m.i32(0x7F80_0000);
+            let is_nan = self.s.m.cmp(c, pred::IUGT, a, infinity);
+            let payload = self.s.m.bin(c, Bin::LShr, a, k13);
+            let (low10, quiet) = (self.s.m.i32(0x3FF), self.s.m.i32(0x7E00));
+            let payload = self.s.m.bin(c, Bin::And, payload, low10);
+            let nan = self.s.m.bin(c, Bin::Or, payload, quiet);
+            let nan = self.s.m.bin(c, Bin::Or, nan, sign);
+            return self.s.m.select(c, is_nan, nan, h);
+        }
         let x = self.as_int(f);
         let k = |l: &mut Self, v: u32| l.s.m.i32(v);
         let (k13, k16, k31) = (k(self, 13), k(self, 16), k(self, 31));
@@ -5448,6 +5532,11 @@ impl<'a> Lower<'a> {
             return self.s.m.bin(c, Bin::Mul, a, a);
         }
         let m = self.s.m.bin(c, Bin::Mul, a, b);
+        // `LARP_PLAIN_LEGACY_MUL` (the default, not exact): the plain product, so
+        // zero times infinity or NaN is NaN and a zero result keeps its sign.
+        if plain_legacy_mul() {
+            return m;
+        }
         let zero = self.s.m.f32(0);
         let az = self.s.m.cmp(c, pred::OEQ, a, zero);
         let bz = self.s.m.cmp(c, pred::OEQ, b, zero);

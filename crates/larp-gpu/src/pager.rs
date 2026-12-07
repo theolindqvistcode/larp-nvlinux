@@ -177,15 +177,32 @@ pub fn install(title: Title, in_flight: fn(usize, usize) -> bool, budget: Option
 /// and the layer's own heaps; a third leaves that memory its room while
 /// staying near the 2500 MB the setup guide recommends there.
 /// [`lower_budget`] still only ever lowers.
-fn auto_stream_budget(asked: u64, process_budget: u64, physical: u64) -> u64 {
+///
+/// `nvidia_wine` (a discrete NVIDIA card under Wine): the same third on a
+/// card of any size, but at most [`NVIDIA_WINE_MOST`]. There the title's own
+/// budget streams so much that the kernel driver fails a mapping
+/// (`intermapRegisterDmaMapping: Failed to insert new mapping node`, then
+/// the run dies or the PC with it): on an RTX 3080 12 GB, driver 620.73, a
+/// budget of 5000 MB had three of five runs end so, 3000 MB none of five.
+fn auto_stream_budget(asked: u64, process_budget: u64, physical: u64, nvidia_wine: bool) -> u64 {
     if asked != 0 {
         return asked;
     }
-    if physical == 0 || physical >= (10 << 30) {
+    if physical == 0 {
         return 0;
     }
-    (process_budget.min(physical) / 3) & !0xFFFF
+    let third = (process_budget.min(physical) / 3) & !0xFFFF;
+    if nvidia_wine {
+        return third.min(NVIDIA_WINE_MOST);
+    }
+    if physical >= (10 << 30) {
+        return 0;
+    }
+    third
 }
+
+/// [`auto_stream_budget`]'s most on a discrete NVIDIA card under Wine.
+const NVIDIA_WINE_MOST: u64 = 3000 << 20;
 
 /// Where the title's pool budget came from: [`BUDGET_TITLES`] until
 /// [`lower_budget`] lowers it.
@@ -232,7 +249,8 @@ fn lower_budget() {
     let source = if asked != 0 { "--stream-budget" } else { "auto for this card's memory" };
     let physical = crate::host::host().map_or(0, |h| h.adapter_memory());
     let process = crate::cardmem::figures().map_or(0, |f| f.budget);
-    let asked = auto_stream_budget(asked, process, physical);
+    let nvidia_wine = crate::host::on_wine() && crate::host::host().is_some_and(|h| h.is_discrete_nvidia());
+    let asked = auto_stream_budget(asked, process, physical, nvidia_wine);
     if asked == 0 {
         return;
     }
@@ -1267,22 +1285,34 @@ mod tests {
     fn auto_stream_budget_only_lowers_small_cards_without_an_asked_budget() {
         const MIB: u64 = 1 << 20;
         // An asked-for budget always stands, whatever the card.
-        assert_eq!(auto_stream_budget(2000 * MIB, 8 << 30, 8 << 30), 2000 * MIB);
-        assert_eq!(auto_stream_budget(2000 * MIB, 16 << 30, 16 << 30), 2000 * MIB);
+        assert_eq!(auto_stream_budget(2000 * MIB, 8 << 30, 8 << 30, false), 2000 * MIB);
+        assert_eq!(auto_stream_budget(2000 * MIB, 16 << 30, 16 << 30, false), 2000 * MIB);
         // No ask: a third of the smaller of process budget and the adapter's
         // physical memory, gated on the physical size being under 10 GiB.
-        assert_eq!(auto_stream_budget(0, 8 << 30, 8 << 30), ((8 << 30) / 3) & !0xFFFF);
-        assert_eq!(auto_stream_budget(0, 6 << 30, 8 << 30), 2 << 30);
+        assert_eq!(auto_stream_budget(0, 8 << 30, 8 << 30, false), ((8 << 30) / 3) & !0xFFFF);
+        assert_eq!(auto_stream_budget(0, 6 << 30, 8 << 30, false), 2 << 30);
         // A larger adapter whose process budget currently sits below the
         // gate (pressure, or a low --card-budget) is not a small card.
-        assert_eq!(auto_stream_budget(0, 8 << 30, 16 << 30), 0);
-        assert_eq!(auto_stream_budget(0, 4 << 30, 16 << 30), 0);
+        assert_eq!(auto_stream_budget(0, 8 << 30, 16 << 30, false), 0);
+        assert_eq!(auto_stream_budget(0, 4 << 30, 16 << 30, false), 0);
         // At and above the physical gate, and with either figure unknown,
         // nothing is asked for.
-        assert_eq!(auto_stream_budget(0, 10 << 30, 10 << 30), 0);
-        assert_eq!(auto_stream_budget(0, 16 << 30, 16 << 30), 0);
-        assert_eq!(auto_stream_budget(0, 0, 0), 0);
-        assert_eq!(auto_stream_budget(0, 8 << 30, 0), 0);
+        assert_eq!(auto_stream_budget(0, 10 << 30, 10 << 30, false), 0);
+        assert_eq!(auto_stream_budget(0, 16 << 30, 16 << 30, false), 0);
+        assert_eq!(auto_stream_budget(0, 0, 0, false), 0);
+        assert_eq!(auto_stream_budget(0, 8 << 30, 0, false), 0);
+    }
+
+    #[test]
+    fn auto_stream_budget_on_nvidia_under_wine_is_a_third_at_most_3000_mb() {
+        const MIB: u64 = 1 << 20;
+        // An asked-for budget still stands.
+        assert_eq!(auto_stream_budget(5000 * MIB, 10 << 30, 12 << 30, true), 5000 * MIB);
+        // Any card size: a third, at most 3000 MB.
+        assert_eq!(auto_stream_budget(0, 10302 * MIB, 12 << 30, true), 3000 * MIB);
+        assert_eq!(auto_stream_budget(0, 22 << 30, 24 << 30, true), 3000 * MIB);
+        assert_eq!(auto_stream_budget(0, 7 << 30, 8 << 30, true), ((7 << 30) / 3) & !0xFFFF);
+        assert_eq!(auto_stream_budget(0, 0, 0, true), 0);
     }
 
     fn refused(budget: u64, budget_bytes: u64, room: u64, room_bytes: u64) -> Refused {

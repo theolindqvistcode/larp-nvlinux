@@ -1,5 +1,10 @@
 # LarpCity (`larp`)
 
+> **This is a fork: a Linux/NVIDIA preview based on LarpCity's Linux branch.** See
+> **[docs/fork-preview.md](docs/fork-preview.md)** for what's different, how to turn each change
+> off, and what to include in a report. **Report this fork's bugs in its own Issues, not upstream
+> LarpCity's.**
+
 [![CI](https://github.com/larpcity/larp/actions/workflows/ci.yml/badge.svg)](https://github.com/larpcity/larp/actions/workflows/ci.yml)
 [![Latest Release](https://img.shields.io/github/v/release/larpcity/larp?label=latest%20stable)](https://github.com/larpcity/larp/releases/latest)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)

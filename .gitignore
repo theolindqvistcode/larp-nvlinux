@@ -19,3 +19,6 @@ linux.env
 .direnv/
 devenv.local.nix
 devenv.local.yaml
+
+# vkd3d-proton writes its pipeline cache to the directory a run starts from
+vkd3d-proton.cache*

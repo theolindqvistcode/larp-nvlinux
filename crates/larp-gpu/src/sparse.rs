@@ -291,6 +291,12 @@ fn span_chunks(width: u64, chunk: u64, at: u64, len: u64) -> Option<(u32, u32)> 
     Some(((at / chunk) as u32, ((end - 1) / chunk) as u32))
 }
 
+/// Whether buffers of `class` are reserved ones on this host (its tiled resources tier and the
+/// switches above); `false` before the host is up.
+pub(crate) fn reserves(class: Class) -> bool {
+    crate::host::host().is_some_and(|h| tier(&h.device) >= class.tier())
+}
+
 impl Sparse {
     /// A reserved buffer of `size` bytes (on `chunk`, whole tiles) starting in `state`, with
     /// unordered access, nothing mapped. `None` below the tiled resources tier its class needs

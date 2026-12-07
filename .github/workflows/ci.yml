@@ -2,10 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main, amd-test, linux-test]
+    branches: [main]
   pull_request:
-    branches: [main, amd-test, linux-test]
-  merge_group:
     branches: [main]
 
 concurrency:
@@ -39,9 +37,6 @@ jobs:
             done
             echo "All linux/ scripts passed LF and bash -n checks."
           fi
-
-      - name: Test PR guardrail cache classification
-        run: node --test .github/tests/pr-guardrails-cache.test.cjs
 
       - name: Validate locales JSON files
         run: |
@@ -177,4 +172,13 @@ jobs:
           name: larp-pr-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
           path: target/release/larp.exe
           retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload main build (30-day artifact)
+        if: github.event_name == 'push' && steps.filter.outputs.code_changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: larp-main-${{ github.sha }}
+          path: target/release/larp.exe
+          retention-days: 30
           if-no-files-found: error
