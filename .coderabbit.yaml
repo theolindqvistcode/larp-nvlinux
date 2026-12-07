@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit reviews pull requests to this repository (it doesn't review direct pushes).
+language: en-US
+early_access: false
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  sequence_diagrams: false
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - main
+  path_filters:
+    - "!**/*.lock"
+    - "!flake.lock"
+    - "!devenv.lock"
+    - "!target/**"
+    - "!locales/**"
+  path_instructions:
+    - path: "crates/larp-shader/**"
+      instructions: >-
+        Shader translation must stay bit-exact unless a change is explicitly opt-in or gated
+        to a vendor. Check that any new LARP_* switch that changes translated shader output
+        is listed in SWITCHES (crates/larp-shader/src/lib.rs). Check that a default that depends
+        on the vendor or on Wine is hashed into the shader cache key (shader_cache.rs) and the
+        pipeline manifest (pipeline/manifest.rs). Otherwise stale caches will be reused.
+    - path: "crates/larp-gpu/**"
+      instructions: >-
+        Behaviour aimed at NVIDIA under Wine/Proton must stay gated to it (e.g. on_wine() and
+        is_discrete_nvidia()). AMD, Intel and native Windows should behave as upstream does.
+        Watch for VRAM growth, unbounded allocations, and resources that are never freed.
+    - path: "linux/**"
+      instructions: >-
+        Shell scripts are bash; most use set -euo pipefail. Flag unquoted expansions, commands
+        that can fail under set -e unexpectedly, and hard-coded user-specific paths.
+    - path: "**/*"
+      instructions: >-
+        This is an anonymous project. Flag anything that could identify a contributor: home
+        directory paths (/home/<name>, C:\Users\<name>), real names, email addresses,
+        machine or hostnames, and links to unrelated personal repositories.
+
+chat:
+  auto_reply: true
