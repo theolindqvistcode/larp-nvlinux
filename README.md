@@ -27,8 +27,18 @@ Intel and native Windows it behaves as upstream does.
 
 ## Getting it running
 
-Build and set up as for upstream's Linux port ([docs/linux.md](docs/linux.md) has the full
-guide, including requirements per distro):
+**Easiest:** download the latest package from [Releases](../../releases) (no GitHub login
+needed), extract it, and run:
+
+```bash
+./linux/setup.sh
+./linux/run.sh /path/to/game/game_scarlett_master.exe
+```
+
+The package has a prebuilt `bin/larp.exe` from GitHub Actions, so you don't need Rust or a
+build. [docs/linux.md](docs/linux.md) lists the requirements per distro.
+
+**From source:** clone this repository and build first:
 
 ```bash
 ./linux/build.sh --install-toolchain
@@ -36,8 +46,8 @@ guide, including requirements per distro):
 ./linux/run.sh /path/to/game/game_scarlett_master.exe
 ```
 
-A Windows build of `larp.exe` from each push to `main` is attached to that push's run on the
-[Actions](../../actions) page, under **Artifacts** (downloading needs a GitHub login).
+Builds of every push to `main` are also on the [Actions](../../actions) page, under
+**Artifacts** (`larp.exe` only; downloading needs a GitHub login).
 
 The first run compiles tens of thousands of shaders. That takes a while once; later launches
 reuse the NVIDIA driver's shader cache.

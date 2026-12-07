@@ -1,0 +1,113 @@
+name: Release
+
+# Pushing a tag such as v0.1.0 builds and tests on GitHub's runners, then publishes a
+# pre-release that anyone can download without a GitHub login. No binary built on a
+# contributor's machine goes into a release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Windows build & tests
+    runs-on: windows-latest
+    env:
+      CARGO_TERM_COLOR: always
+      RUST_BACKTRACE: 1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run workspace unit tests
+        run: cargo test --workspace
+
+      - name: Build release binary and replacement shaders
+        run: cargo build --release -p larp
+
+      - name: Check the replacement shaders were compiled
+        shell: bash
+        run: |
+          n=$(find target/shader-replace -maxdepth 1 -name '*.dxil' | wc -l)
+          echo "replacement shaders: $n"
+          [ "$n" -gt 0 ] || { echo "::error::no compiled replacement shaders in target/shader-replace"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-build
+          path: |
+            target/release/larp.exe
+            target/shader-replace/*.dxil
+          retention-days: 1
+          if-no-files-found: error
+
+  package:
+    name: Package & publish
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-build
+          path: build
+
+      - name: Assemble the package
+        id: pkg
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          name="larp-nvlinux-${tag}"
+          root="dist/${name}"
+          mkdir -p "${root}/bin/shader-replace" "${root}/docs"
+          cp build/release/larp.exe "${root}/bin/"
+          cp build/shader-replace/*.dxil "${root}/bin/shader-replace/"
+          # Scripts as in the repository (LF, executable); not the developer-only tests.
+          cp -r linux "${root}/linux"
+          rm -rf "${root}/linux/tests"
+          cp README.md LICENSE "${root}/"
+          cp docs/fork-preview.md docs/linux.md docs/environment-variables.md \
+             docs/troubleshooting-and-crashes.md "${root}/docs/"
+          tar -C dist -czf "dist/${name}.tar.gz" "${name}"
+          (cd dist && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+          echo "sha=$(cut -d' ' -f1 "dist/${name}.tar.gz.sha256")" >> "$GITHUB_OUTPUT"
+
+      - name: Publish the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ steps.pkg.outputs.name }}
+          SHA: ${{ steps.pkg.outputs.sha }}
+        run: |
+          cat > notes.md <<EOF
+          Preview build of larp-nvlinux at \`${GITHUB_SHA::8}\`, built and tested by GitHub Actions.
+
+          **Install:** extract it, then run \`./linux/setup.sh\` once and start the game with
+          \`./linux/run.sh /path/to/game/game_scarlett_master.exe\`. You don't need Rust or a build:
+          the scripts use the prebuilt \`bin/larp.exe\`. Requirements and options are in
+          \`docs/linux.md\`.
+
+          **What's different, and how to report:** \`docs/fork-preview.md\`. Please report in this
+          repository's Issues, with your GPU, driver, Proton version and \`larp.exe zip-logs\`.
+
+          SHA-256 of \`${NAME}.tar.gz\`: \`${SHA}\`
+          EOF
+          gh release create "${GITHUB_REF_NAME}" \
+            "dist/${NAME}.tar.gz" "dist/${NAME}.tar.gz.sha256" \
+            --title "larp-nvlinux ${GITHUB_REF_NAME}" \
+            --notes-file notes.md \
+            --prerelease \
+            --verify-tag
