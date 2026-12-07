@@ -39,16 +39,20 @@ jobs:
       - name: Check the replacement shaders were compiled
         shell: bash
         run: |
-          n=$(find target/shader-replace -maxdepth 1 -name '*.dxil' | wc -l)
-          echo "replacement shaders: $n"
-          [ "$n" -gt 0 ] || { echo "::error::no compiled replacement shaders in target/shader-replace"; exit 1; }
+          d=target/shader-replace
+          n=$(find "$d" -maxdepth 1 -name '*.dxil' | wc -l)
+          v=$(find "$d" -maxdepth 1 -name '*.views' | wc -l)
+          w=$(find "$d/heap-2097152" -maxdepth 1 -name '*.dxil' 2>/dev/null | wc -l)
+          echo "replacement shaders: $n; .views: $v; wide-heap builds: $w"
+          [ "$n" -gt 0 ] && [ "$v" -gt 0 ] && [ "$w" -gt 0 ] || {
+            echo "::error::replacement shaders incomplete in $d"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         with:
           name: windows-build
           path: |
             target/release/larp.exe
-            target/shader-replace/*.dxil
+            target/shader-replace/
           retention-days: 1
           if-no-files-found: error
 
@@ -72,9 +76,12 @@ jobs:
           tag="${GITHUB_REF_NAME}"
           name="larp-nvlinux-${tag}"
           root="dist/${name}"
-          mkdir -p "${root}/bin/shader-replace" "${root}/docs"
+          mkdir -p "${root}/bin" "${root}/docs"
           cp build/release/larp.exe "${root}/bin/"
-          cp build/shader-replace/*.dxil "${root}/bin/shader-replace/"
+          # The whole folder: each .dxil's .views/.interface beside it, and the
+          # heap-2097152 and nvidia-od variants, are loaded with it.
+          cp -r build/shader-replace "${root}/bin/shader-replace"
+          test -d "${root}/bin/shader-replace/heap-2097152"
           # Scripts as in the repository (LF, executable); not the developer-only tests.
           cp -r linux "${root}/linux"
           rm -rf "${root}/linux/tests"
