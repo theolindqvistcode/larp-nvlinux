@@ -23,10 +23,10 @@ Data (caches, logs, runs) defaults to `~/build/larp-data`, the Proton prefix to
 
 | Script | What it does |
 |---|---|
-| `larp-run.sh [run\|cmd ...]` | One run in a capped systemd scope with an NVRM watchdog. `LARP_RUN_SECONDS` asks larp to exit cleanly (`LARP_EXIT_FILE`), then kills after 60 s. |
+| `larp-run.sh [run\|cmd ...]` | One run in a capped systemd scope with an NVRM watchdog. `LARP_RUN_SECONDS` asks larp to exit cleanly (`LARP_EXIT_FILE`), then kills after 60 s. `LARP_CONSOLE` picks the console profile (default `series-x`). |
 | `larp-capped-run.sh <label>` | A timed run that presses Enter at the title after `LARP_ENTER_AFTER` s. Output in `$data/runs/<label>/`. |
 | `warm-until-world.sh [cap s]` | Warms pipelines until the world draws with nothing left to make, ends the run cleanly, then snapshots the driver cache. |
-| `card-ab.sh label=ENV...` | GPU-time A/B with `LARP_CARD_TIMES`: cutscene GPU ms/frame per variant. |
+| `card-ab.sh label=ENV...` | GPU-time A/B with `LARP_CARD_TIMES`: cutscene GPU ms/frame per variant (`CARD_SECONDS` run length, `CARD_LOG_EXTRA` more `LARP_LOG` targets). |
 | `shot-ab.sh label=ENV...` | Picture A/B: saves in-world frames per variant (`SHOT_EVERY`, `SHOT_SECONDS`). Compare with `tools/shot-diff.py REF TEST [OUT]`. |
 | `larp-nsys.sh <label>` | One run under Nsight Systems (`NSYS_DELAY`, `NSYS_DUR`). |
 | `larp-ngfx.sh <label>` | One run under Nsight Graphics GPU Trace (via `ngfx-wrap.sh`). Currently hangs larp before its first frame. |
@@ -39,7 +39,7 @@ Variants are environment strings, for example:
 ```
 
 The defaults are larp's fastest translation (`LARP_HOST_F16`, `LARP_HOST_MINMAX`,
-`LARP_PLAIN_LEGACY_MUL` on), so day to day only that one variant needs a warm: after a driver
+`LARP_PLAIN_LEGACY_MUL`, `LARP_HOST_F16_NAN` on), so day to day only that one variant needs a warm: after a driver
 update or a larp-shader change. Each other variant costs its own warm and driver cache folder;
 delete those folders when the comparison is done.
 

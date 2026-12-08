@@ -3214,8 +3214,8 @@ fn create() -> windows::core::Result<Host> {
         larp_shader::emit::set_host_nvidia(vendor == Some(0x10DE));
         tracing::info!(
             forms = larp_shader::emit::host_float_forms(),
-            "shader translation: host float forms (bit 0 LARP_HOST_F16, 1 LARP_HOST_MINMAX, 2 LARP_PLAIN_LEGACY_MUL; on by \
-             default on NVIDIA under Wine only)"
+            "shader translation: host float forms (bit 0 LARP_HOST_F16, 1 LARP_HOST_MINMAX, 2 LARP_PLAIN_LEGACY_MUL, \
+             3 LARP_HOST_F16_NAN with LARP_HOST_F16; on by default on NVIDIA under Wine only)"
         );
         if is_amd {
             tracing::info!(
@@ -7827,7 +7827,8 @@ fn inline_small_copies(host: &Host) -> bool {
     *ASKED.get_or_init(|| std::env::var("LARP_INLINE_SMALL_COPIES").ok().as_deref() == Some("1")) && host.is_uma()
 }
 
-/// `LARP_SWEEP_SETTLE=1`: restores the legacy 5 s full-GPU settle before `sweep()`.
+/// `LARP_SWEEP_SETTLE=1`: while flights stay in the air, [`Host::sweep`] runs [`sweep`] only every
+/// [`SWEEP_SETTLE_MS`] (the legacy cadence) instead of once a second. Neither drains the GPU.
 fn sweep_settle() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("LARP_SWEEP_SETTLE").is_some_and(|v| v == "1"))
@@ -11059,7 +11060,8 @@ impl Host {
 
     /// Runs [`sweep`] under the submission lock (`_submitted`) before a
     /// submission counts as started: immediately when no flights are in the
-    /// air, or after [`SWEEP_SETTLE_MS`] while flights stay in the air.
+    /// air; while flights stay in the air, once a second, or every
+    /// [`SWEEP_SETTLE_MS`] with `LARP_SWEEP_SETTLE=1` ([`sweep_settle`]).
     fn sweep(&self, _submitted: &mut [u64; 2], late: bool) {
         tick();
         let behind = late && flying();

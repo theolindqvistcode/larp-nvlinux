@@ -787,11 +787,37 @@ fn host_f16() -> bool {
     nvidia_default("LARP_HOST_F16", &ASKED)
 }
 
-/// The three host float forms as they come out on this host (bit 0 [`host_f16`], bit 1
-/// [`host_minmax`], bit 2 [`plain_legacy_mul`]): their defaults follow the host's vendor, which
-/// the switches' names in `SWITCHES` do not show, so the caches' identities take this too.
+/// The host float forms as they come out on this host (bit 0 [`host_f16`], bit 1
+/// [`host_minmax`], bit 2 [`plain_legacy_mul`], bit 3 [`host_f16_nan`] where `host_f16` is on, the
+/// only place it acts): their defaults follow the host's vendor, which the switches' names in
+/// `SWITCHES` do not show, so the caches' identities take this too.
 pub fn host_float_forms() -> u8 {
-    u8::from(host_f16()) | u8::from(host_minmax()) << 1 | u8::from(plain_legacy_mul()) << 2
+    float_forms_bits(host_f16(), host_minmax(), plain_legacy_mul(), host_f16_nan())
+}
+
+/// [`host_float_forms`] from the four forms' values.
+fn float_forms_bits(f16: bool, minmax: bool, plain_mul: bool, f16_nan: bool) -> u8 {
+    u8::from(f16) | u8::from(minmax) << 1 | u8::from(plain_mul) << 2 | u8::from(f16 && f16_nan) << 3
+}
+
+#[cfg(test)]
+mod float_forms_tests {
+    use super::float_forms_bits;
+
+    #[test]
+    fn each_form_has_its_own_bit_and_nan_counts_only_with_host_f16() {
+        assert_eq!(float_forms_bits(false, false, false, false), 0);
+        assert_eq!(float_forms_bits(true, false, false, false), 1);
+        assert_eq!(float_forms_bits(false, true, false, false), 2);
+        assert_eq!(float_forms_bits(false, false, true, false), 4);
+        assert_eq!(float_forms_bits(true, false, false, true), 9);
+        assert_eq!(float_forms_bits(true, true, true, true), 15);
+        // The NaN form acts inside `f16_bits`'s host path only: without it, no claim.
+        assert_eq!(float_forms_bits(false, true, true, true), 6);
+        // Same three forms, NaN form on or off: different identities (another vendor's
+        // defaults with the same environment must not share a cache).
+        assert_ne!(float_forms_bits(true, false, false, true), float_forms_bits(true, false, false, false));
+    }
 }
 
 /// The round mode of 16-bit float results (MODE bits 3:2: 0 nearest even, 3 toward zero)
@@ -5316,7 +5342,8 @@ impl<'a> Lower<'a> {
     /// the bits: the host's own conversion rounds as it likes (D3D lets `f32tof16` round
     /// toward zero; NVIDIA's, AMD's and WARP's do). f32 denormals read as zero (they round
     /// to a zero either way); an overflow is infinity to nearest, the largest half toward
-    /// zero; a NaN keeps the top of its payload, quieted (as RDNA2 converts).
+    /// zero; a NaN keeps the top of its payload, quieted (as RDNA2 converts), except with
+    /// `LARP_HOST_F16_NAN` on the host path below, where it is the host's own NaN.
     fn f16_bits(&mut self, f: V, rtz: bool) -> V {
         let c = self.cur;
         // `LARP_HOST_F16` (the default): to nearest, the host's own conversion (`legacyF32ToF16`) for
