@@ -149,7 +149,7 @@ fi
 case $mode in
   # LARP_WRAP: a command put before wine inside the scope (a profiler: perf record -D ... --).
   # LARP_RUN_ARGS: more `larp run` arguments (e.g. --stream-budget 3000).
-  run) capped ${LARP_WRAP:-} "$wine" "$larp" run "$LARP_GAME_DIR\\game_scarlett_master.exe" --console ${LARP_CONSOLE:-series-x} --execute ${LARP_RUN_ARGS:-} "$@" ;;
+  run) capped ${LARP_WRAP:-} "$wine" "$larp" run "$LARP_GAME_DIR\\game_scarlett_master.exe" --console "${LARP_CONSOLE:-series-x}" --execute ${LARP_RUN_ARGS:-} "$@" ;;
   cmd) "$wine" "$larp" "$@" ;;
   *) echo "unknown mode $mode" >&2; exit 2 ;;
 esac 2>&1 | tee -a "$log"

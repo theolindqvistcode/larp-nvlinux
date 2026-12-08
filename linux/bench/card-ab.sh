@@ -4,6 +4,7 @@
 # aligned from where the world appears) and of the 7 after, plus in-world ms/frame.
 # Usage: card-ab.sh label=ENV... (e.g. plain=LARP_X=0 "base=LARP_HOST_F16=0 LARP_HOST_MINMAX=0 LARP_PLAIN_LEGACY_MUL=0")
 # CARD_SECONDS: run length (default 240).
+# CARD_LOG_EXTRA: more LARP_LOG targets for these runs, comma-separated (e.g. larp_gpu::rt=info).
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/bench-env.sh"
 cd "$bench_dir"
