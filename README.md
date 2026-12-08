@@ -78,7 +78,8 @@ Upstream's docs apply unless the fork notes say otherwise:
 ## Credits, Contributors & License
 
 ### This fork
-Based on LarpCity's `release/linux-v1.2.4`. All credit for the layer itself goes to the people
+Based on LarpCity's `main` (v1.2.5 and later, at `6e1c82a2`) with its Linux port (`release/linux-v1.2.4`,
+`linux-test`). All credit for the layer itself goes to the people
 below; this fork only adds the NVIDIA/Linux changes listed above.
 
 ### Upstream Foundations
