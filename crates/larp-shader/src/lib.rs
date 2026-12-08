@@ -97,6 +97,7 @@ pub const SWITCHES: &[&str] = &[
     "LARP_DEFER_DISCARDS",
     "LARP_HEAP_FIRST_LANE",
     "LARP_HOST_F16",
+    "LARP_HOST_F16_NAN",
     "LARP_HOST_MINMAX",
     "LARP_HOST_WAVE",
     "LARP_JOIN_EDGES",

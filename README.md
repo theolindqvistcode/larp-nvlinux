@@ -17,6 +17,7 @@ It is not affiliated with or endorsed by the game's developer or publisher, or b
 | Change | Effect |
 |---|---|
 | Native GPU forms for f16 rounding, min/max and the console's legacy multiply (NVIDIA under Wine only) | About 17% less GPU time in the opening cutscene |
+| Half-precision NaNs left as the GPU makes them (NVIDIA under Wine only) | About 1 to 1.5 ms less GPU time a frame |
 | Automatic stream budget on NVIDIA under Wine at any VRAM size (at most 3000 MB) | Avoids the NVIDIA kernel driver's `intermapRegisterDmaMapping` failure that kills the game, or the PC |
 | Smaller full-size ray tracing and geometry buffers | About 300 MB less VRAM |
 | NVIDIA shader disk cache allowed to 20 GB in `linux/run.sh` | No recompiling every launch on driver 620.85+ |
@@ -78,7 +79,8 @@ Upstream's docs apply unless the fork notes say otherwise:
 ## Credits, Contributors & License
 
 ### This fork
-Based on LarpCity's `release/linux-v1.2.4`. All credit for the layer itself goes to the people
+Based on LarpCity's `main` (v1.2.5 and later, at `6e1c82a2`) with its Linux port (`release/linux-v1.2.4`,
+`linux-test`). All credit for the layer itself goes to the people
 below; this fork only adds the NVIDIA/Linux changes listed above.
 
 ### Upstream Foundations
