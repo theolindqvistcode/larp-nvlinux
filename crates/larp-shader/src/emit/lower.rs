@@ -768,6 +768,18 @@ fn host_minmax() -> bool {
     nvidia_default("LARP_HOST_MINMAX", &ASKED)
 }
 
+/// `LARP_HOST_F16_NAN` (on by default on NVIDIA under Wine; `=0` off, `=1` on): with
+/// `LARP_HOST_F16`, a NaN converted to f16 is whatever NaN the host's conversion gives (NVIDIA:
+/// 0x7FFF for every NaN), not the console's quieted payload. Not exact, for NaN bits only: the
+/// payload's fix-up around each conversion doubled the registers of packed-f16 programs (one hot
+/// compute program 123 -> 64, the console's own count) and tripled their code; about 1 to 1.5 ms
+/// less GPU time a frame in the opening cutscene and in the world (RTX 3080), no difference seen
+/// in that cutscene's pictures.
+fn host_f16_nan() -> bool {
+    static ASKED: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    nvidia_default("LARP_HOST_F16_NAN", &ASKED)
+}
+
 /// `LARP_HOST_F16` (on by default on NVIDIA under Wine; `=0` off, `=1` on): f16 results rounded to
 /// nearest by the host's conversion ([`Lower::f16_bits`]).
 fn host_f16() -> bool {
@@ -5313,6 +5325,9 @@ impl<'a> Lower<'a> {
         // (all 2^32 checked): it rounds to nearest even and keeps f16 denormals.
         if !rtz && host_f16() {
             let h = self.s.op(c, "legacyF32ToF16", Attr::ReadNone, self.s.t.i32, 130, &[f]);
+            if host_f16_nan() {
+                return h;
+            }
             let x = self.as_int(f);
             let (k16, k13) = (self.s.m.i32(16), self.s.m.i32(13));
             let t = self.s.m.bin(c, Bin::LShr, x, k16);
