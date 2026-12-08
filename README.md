@@ -63,8 +63,8 @@ different and they can't act on reports about this one. The bug template asks fo
 - any `NVRM` lines from `journalctl -k`, if the game died or the PC froze;
 - whether turning off this fork's changes helps.
 
-Pull requests are welcome. [CodeRabbit](https://coderabbit.ai) reviews each non-draft pull request automatically;
-its comments are suggestions, not a requirement to merge.
+Pull requests are welcome. [CodeRabbit](https://coderabbit.ai) reviews each non-draft pull request into `main`
+automatically (comment `@coderabbitai review` to ask again); its comments are suggestions, not a requirement to merge.
 
 ## Documentation
 
