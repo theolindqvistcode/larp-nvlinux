@@ -1,6 +1,7 @@
 # Linux/NVIDIA preview: what's different and how to report
 
-This fork is based on LarpCity's Linux branch (`release/linux-v1.2.4`), plus changes aimed at
+This fork is based on LarpCity's `main` (v1.2.5 and later) with its Linux port (`release/linux-v1.2.4`,
+`linux-test`), plus changes aimed at
 NVIDIA cards under Proton. It's a **preview**: so far it has been tested on one machine (RTX 3080
 12 GB, NVIDIA driver 620.x, Proton). Reports from other hardware are what it needs most.
 
