@@ -769,8 +769,8 @@ fn host_minmax() -> bool {
 }
 
 /// `LARP_HOST_F16_NAN` (on by default on NVIDIA under Wine; `=0` off, `=1` on): with
-/// `LARP_HOST_F16`, a NaN converted to f16 is whatever NaN the host's conversion gives (NVIDIA:
-/// 0x7FFF for every NaN), not the console's quieted payload. Not exact, for NaN bits only: the
+/// `LARP_HOST_F16`, a NaN converted to f16 is whatever NaN the host's conversion gives (observed
+/// 0x7FFF on an RTX 3080, driver 620.x), not the console's quieted payload. Not exact, for NaN bits only: the
 /// payload's fix-up around each conversion doubled the registers of packed-f16 programs (one hot
 /// compute program 123 -> 64, the console's own count) and tripled their code; about 1 to 1.5 ms
 /// less GPU time a frame in the opening cutscene and in the world (RTX 3080), no difference seen
