@@ -17,6 +17,7 @@ It is not affiliated with or endorsed by the game's developer or publisher, or b
 | Change | Effect |
 |---|---|
 | Native GPU forms for f16 rounding, min/max and the console's legacy multiply (NVIDIA under Wine only) | About 17% less GPU time in the opening cutscene |
+| Half-precision NaNs left as the GPU makes them (NVIDIA under Wine only) | About 1 to 1.5 ms less GPU time a frame |
 | Automatic stream budget on NVIDIA under Wine at any VRAM size (at most 3000 MB) | Avoids the NVIDIA kernel driver's `intermapRegisterDmaMapping` failure that kills the game, or the PC |
 | Smaller full-size ray tracing and geometry buffers | About 300 MB less VRAM |
 | NVIDIA shader disk cache allowed to 20 GB in `linux/run.sh` | No recompiling every launch on driver 620.85+ |

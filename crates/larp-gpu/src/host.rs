@@ -11073,7 +11073,11 @@ impl Host {
         // retirement (`retire_release`).
         static SWEPT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let now = now_ms();
-        if should_sweep_before_submit(behind, now, SWEPT.load(Ordering::Relaxed)) {
+        // Behind flights without `LARP_SWEEP_SETTLE=1` (the Linux line's default): once a
+        // second, as `shadow::let_go_idle` and `descriptor::stage::sweep` retire released
+        // resources via `host::retire` / `stage::retire` and need no GPU drain.
+        let every_second = behind && !sweep_settle() && now > SWEPT.load(Ordering::Relaxed) + 1000;
+        if every_second || should_sweep_before_submit(behind, now, SWEPT.load(Ordering::Relaxed)) {
             sweep();
             SWEPT.store(now_ms(), Ordering::Relaxed);
         }
